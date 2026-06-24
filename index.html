@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Advanced Network Telemetry & Geolocation Matrix v6.0.1</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        /* ==========================================================================
+           1. ARQUITETURA DE DESIGN & ARQUIVOS DE ESTILO (CYBERPUNK NEON)
+           ========================================================================== */
+        :root {
+            --bg-main: #020617;
+            --bg-surface: #0f172a;
+            --bg-card: #1e293b;
+            --bg-card-hover: #334155;
+            --neon-cyan: #06b6d4;
+            --neon-green: #10b981;
+            --neon-purple: #8b5cf6;
+            --neon-amber: #f59e0b;
+            --text-primary: #f8fafc;
+            --text-secondary: #94a3b8;
+            --text-dark: #0f172a;
+            --border-glow: rgba(6, 182, 212, 0.2);
+            --font-mono: 'Courier New', Courier, monospace;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-main);
+            color: var(--text-primary);
+            padding: 25px;
+            min-height: 100vh;
+            background-image: linear-gradient(rgba(6, 182, 212, 0.02) 1px, transparent 1px),
+                              linear-gradient(90deg, rgba(6, 182, 212, 0.02) 1px, transparent 1px);
+            background-size: 30px 30px;
+        }
+
+        .wrapper {
+            max-width: 1600px;
+            margin: 0 auto;
+        }
+
+        /* Cabecalho Estilizado */
+        header {
+            background: linear-gradient(135deg, var(--bg-surface), #070a13);
+            border: 1px solid var(--border-glow);
+            border-radius: 16px;
+            padding: 30px;
+            margin-bottom: 30px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.6);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 20px;
+        }
+
+        .title-block h1 {
+            font-size: 2.4rem;
+            font-weight: 900;
+            letter-spacing: -0.5px;
+            background: linear-gradient(to right, #fff, var(--neon-cyan));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .title-block p {
+            color: var(--text-secondary);
+            margin-top: 6px;
+        }
+
+        .status-pill {
+            background: rgba(16, 185, 129, 0.1);
+            border: 1px solid var(--neon-green);
+            color: var(--neon-green);
+            padding: 8px 16px;
+            border-radius: 30px;
+            font-family: var(--font-mono);
+            font-weight: bold;
+        }
+
+        /* Painel Geográfico Avançado */
+        .geo-grid {
+            display: grid;
+            grid-template-columns: 480px 1fr;
+            gap: 30px;
+            margin-bottom: 30px;
+        }
+
+        @media (max-width: 1100px) {
+            .geo-grid { grid-template-columns: 1fr; }
+        }
+
+        .map-wrapper {
+            background: var(--bg-surface);
+            border: 1px solid rgba(255,255,255,0.08);
+            border-radius: 20px;
+            padding: 15px;
+            height: 600px;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.5);
+        }
+
+        #map {
+            width: 100%;
+            flex-grow: 1;
+            border-radius: 12px;
+            background: #111;
+        }
+
+        /* Grade de Dashboards */
+        .main-dash {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+            gap: 25px;
+        }
+
+        .card {
+            background: var(--bg-card);
+            border: 1px solid rgba(255,255,255,0.04);
+            border-radius: 18px;
+            padding: 25px;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .card:hover {
+            background: var(--bg-card-hover);
+            transform: translateY(-6px);
+            border-color: var(--neon-cyan);
+            box-shadow: 0 15px 30px rgba(6, 182, 212, 0.1);
+        }
+
+        .card-title {
+            font-size: 1.25rem;
+            font-weight: 700;
+            margin-bottom: 20px;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+            padding-bottom: 10px;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .row-data {
+            margin-bottom: 15px;
+        }
+
+        .row-data:last-child { margin-bottom: 0; }
+
+        .label {
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 4px;
+        }
+
+        .value {
+            font-family: var(--font-mono);
+            font-size: 1.05rem;
+            background: rgba(0,0,0,0.3);
+            padding: 8px 12px;
+            border-radius: 8px;
+            border-left: 3px solid var(--neon-cyan);
+            word-break: break-all;
+        }
+
+        .highlight-value {
+            border-left-color: var(--neon-amber);
+            color: #fcd34d;
+            font-weight: bold;
+        }
+
+        /* Ações e Botões */
+        .btn-box {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            margin-top: 15px;
+        }
+
+        .action-btn {
+            padding: 14px;
+            border: none;
+            border-radius: 10px;
+            font-weight: 700;
+            text-transform: uppercase;
+            cursor: pointer;
+            transition: all 0.2s;
+            text-decoration: none;
+            text-align: center;
+        }
+
+        .btn-cyan { background: var(--neon-cyan); color: var(--text-dark); }
+        .btn-cyan:hover { background: #0891b2; box-shadow: 0 0 15px var(--neon-cyan); }
+
+        .btn-maps { background: #3b82f6; color: white; }
+        .btn-maps:hover { background: #2563eb; box-shadow: 0 0 15px rgba(59,130,246,0.5); }
+
+        footer {
+            margin-top: 40px;
+            border: 1px solid rgba(255,255,255,0.05);
+            padding: 20px;
+            border-radius: 12px;
+            text-align: center;
+            color: var(--text-secondary);
+            font-size: 0.85rem;
+        }
+    </style>
+</head>
+<body>
+
+<div class="wrapper">
+    <header>
+        <div class="title-block">
+            <h1>Quantum Telemetry Interface</h1>
+            <p>Varredura estruturada de parâmetros de rede, hardware local e georreferenciamento.</p>
+        </div>
+        <div class="status-pill" id="live-clock">00:00:00 | ONLINE</div>
+    </header>
+
+    <div class="geo-grid">
+        <div class="card" style="display: flex; flex-direction: column; justify-content: space-between;">
+            <div>
+                <div class="card-title">Dados Espaciais Base <span>🌍</span></div>
+                <div class="row-data">
+                    <div class="label">Endereço IP Público</div>
+                    <div class="value highlight-value" id="info-ip">Buscando IP...</div>
+                </div>
+                <div class="row-data">
+                    <div class="label">Cidade Localizada</div>
+                    <div class="value" id="info-city">Escaneando...</div>
+                </div>
+                <div class="row-data">
+                    <div class="label">Estado / Região</div>
+                    <div class="value" id="info-region">Escaneando...</div>
+                </div>
+                <div class="row-data">
+                    <div class="label">Código Postal / CEP</div>
+                    <div class="value" id="info-zip">Escaneando...</div>
+                </div>
+                <div class="row-data">
+                    <div class="label">Coordenadas Ativas (Lat, Lon)</div>
+                    <div class="value" id="info-coords">0.000000, 0.000000</div>
+                </div>
+                <div class="row-data">
+                    <div class="label">Provedor de Conexão</div>
+                    <div class="value" id="info-isp">Buscando rede...</div>
+                </div>
+            </div>
+            <div class="btn-box">
+                <button class="action-btn btn-cyan" onclick="solicitarGPSPreciso()">Autorizar GPS de Alta Precisão</button>
+                <a href="#" id="lnk-gmaps" target="_blank" class="action-btn btn-maps" style="pointer-events: none; opacity: 0.5;">Ver no Google Maps Oficial</a>
+            </div>
+        </div>
+
+        <div class="map-wrapper">
+            <div class="card-title" style="margin-bottom: 10px;">Renderizador Cartográfico em Tempo Real</div>
+            <div id="map"></div>
+        </div>
+    </div>
+
+    <div class="main-dash">
+        <div class="card">
+            <div class="card-title">Arquitetura Física <span>⚡</span></div>
+            <div class="row-data">
+                <div class="label">Núcleos de Processamento</div>
+                <div class="value" id="hw-cores">Analisando...</div>
+            </div>
+            <div class="row-data">
+                <div class="label">Memória de Sistema Aproximada</div>
+                <div class="value" id="hw-ram">Analisando...</div>
+            </div>
+            <div class="row-data">
+                <div class="label">GPU / Driver de Renderização</div>
+                <div class="value" id="hw-gpu">Identificando barramento...</div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-title">Rede & Latência <span>📡</span></div>
+            <div class="row-data">
+                <div class="label">Tipo de Tecnologia de Conexão</div>
+                <div class="value" id="net-type">Analisando...</div>
+            </div>
+            <div class="row-data">
+                <div class="label">Velocidade de Link Estimada</div>
+                <div class="value" id="net-speed">Analisando...</div>
+            </div>
+            <div class="row-data">
+                <div class="label">Latência Interna (Ping de Gateway)</div>
+                <div class="value" id="net-ping">Calculando ms...</div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-title">Estado Energético <span>🔋</span></div>
+            <div class="row-data">
+                <div class="label">Capacidade da Célula</div>
+                <div class="value" id="pwr-level">Carregando...</div>
+            </div>
+            <div class="row-data">
+                <div class="label">Fonte de Alimentação</div>
+                <div class="value" id="pwr-status">Verificando...</div>
+            </div>
+            <div class="row-data">
+                <div class="label">Tempo Restante Estimado</div>
+                <div class="value" id="pwr-time">Calculando...</div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-title">Mídia & Armazenamento <span>🗄️</span></div>
+            <div class="row-data">
+                <div class="label">Espaço em Disco Estimado (Navegador)</div>
+                <div class="value" id="media-quota">Calculando espaço...</div>
+            </div>
+            <div class="row-data">
+                <div class="label">Câmeras / Microfones Conectados</div>
+                <div class="value" id="media-devices">Listando hardware...</div>
+            </div>
+            <div class="row-data">
+                <div class="label">Suporte Multi-Touch</div>
+                <div class="value" id="sens-touch">Analisando tela...</div>
+            </div>
+        </div>
+    </div>
+
+    <footer>
+        Painel estritamente local (Client-Side). Os dados coletados de telemetria não são salvos em servidores. Em conformidade com as diretrizes de privacidade e Sandbox do navegador, dados sensíveis em nível de perfil (como contas de e-mail ou arquivos de mídia) permanecem inacessíveis.
+    </footer>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+    /* ==========================================================================
+       2. MOTOR LÓGICO DE COLETA E INICIALIZAÇÃO
+       ========================================================================== */
+    let mapaInstancia = null;
+    let marcadorInstancia = null;
+
+    window.addEventListener('DOMContentLoaded', () => {
+        inicializarRelogio();
+        inicializarMapaBase();
+        coletarDadosIP();
+        coletarDadosHardware();
+        coletarDadosRede();
+        monitorarBateria();
+        vocalizarBoasVindas();
+        coletarDadosMidiaArmazenamento();
+    });
+
+    function inicializarRelogio() {
+        const c = document.getElementById('live-clock');
+        setInterval(() => {
+            const d = new Date();
+            c.innerText = d.toLocaleTimeString('pt-BR') + ' | TELEMETRY_ACTIVE';
+        }, 1000);
+    }
+
+    function vocalizarBoasVindas() {
+        if('speechSynthesis' in window) {
+            const texto = new SpeechSynthesisUtterance("Painel de telemetria inicializado.");
+            texto.lang = "pt-BR";
+            texto.rate = 1.1;
+            window.speechSynthesis.speak(texto);
+        }
+    }
+
+    /* ==========================================================================
+       3. SISTEMA DE MAPEAMENTO AVANÇADO (LEAFLET MOTOR)
+       ========================================================================== */
+    function inicializarMapaBase() {
+        // Inicializa o mapa focado em um ponto neutro global antes da resposta do IP
+        mapaInstancia = L.map('map', { zoomControl: true }).setView([0, 0], 2);
+        
+        // Aplica uma skin escura e limpa sobre o mapa (Estilo Dark Cyberpunk)
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+            attribution: '© OpenStreetMap © CARTO'
+        }).addTo(mapaInstancia);
+    }
+
+    function atualizarMapa(lat, lon, zoomNivel, mensagem) {
+        if (!mapaInstancia) return;
+        
+        mapaInstancia.setView([lat, lon], zoomNivel);
+        
+        // Remove marcador anterior se existir para não duplicar
+        if (marcadorInstancia) {
+            mapaInstancia.removeLayer(marcadorInstancia);
+        }
+
+        // Adiciona um marcador estilizado na coordenada exata
+        marcadorInstancia = L.marker([lat, lon]).addTo(mapaInstancia)
+            .bindPopup(`<b style="color:#000;">${mensagem}</b>`)
+            .openPopup();
+
+        // Configura o link direto estruturado para o Google Maps Oficial
+        const linkMaps = `https://www.google.com/maps?q=${lat},${lon}`;
+        const btn = document.getElementById('lnk-gmaps');
+        btn.href = linkMaps;
+        btn.style.pointerEvents = "auto";
+        btn.style.opacity = "1";
+    }
+
+    /* ==========================================================================
+       4. ACESSO ÀS APIS DE LOCALIZAÇÃO (IP & GPS HARDWARE)
+       ========================================================================== */
+    function coletarDadosIP() {
+        // Alvo preferencial usando API detalhada ipapi.co
+        fetch('https://ipapi.co/json/')
+            .then(res => res.json())
+            .then(dados => {
+                if(dados && !dados.error) {
+                    document.getElementById('info-ip').innerText = dados.ip || "Não identificado";
+                    document.getElementById('info-city').innerText = dados.city || "Não Encontrada";
+                    document.getElementById('info-region').innerText = dados.region || "Não Encontrado";
+                    document.getElementById('info-zip').innerText = dados.postal || "Não Identificado";
+                    document.getElementById('info-isp').innerText = dados.org || "Desconhecido";
+                    document.getElementById('info-coords').innerText = `${dados.latitude}, ${dados.longitude}`;
+                    
+                    atualizarMapa(dados.latitude, dados.longitude, 13, `Localização por IP<br>Cidade: ${dados.city}`);
+                }
+            })
+            .catch(() => {
+                // Fallback secundário simples caso a primeira API falhe ou dê timeout
+                fetch('https://api.ipify.org?format=json')
+                    .then(r => r.json())
+                    .then(d => {
+                        document.getElementById('info-ip').innerText = d.ip;
+                    })
+                    .catch(() => {
+                        document.getElementById('info-ip').innerText = "Bloqueado por AdBlocker";
+                    });
+                document.getElementById('info-city').innerText = "Serviço de IP Ocultado";
+            });
+    }
+
+    function solicitarGPSPreciso() {
+        if ('geolocation' in navigator) {
+            navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                    const lat = pos.coords.latitude;
+                    const lon = pos.coords.longitude;
+                    const precisao = pos.coords.accuracy.toFixed(1);
+                    document.getElementById('info-coords').innerText = `${lat.toFixed(6)}, ${lon.toFixed(6)}`;
+                    
+                    atualizarMapa(lat, lon, 17, `GPS de Alta Precisão<br>Margem de erro: ±${precisao}m`);
+                },
+                (erro) => {
+                    alert("Para exibir a sua rua com precisão exata do satélite, conceda a permissão no pop-up do seu navegador.");
+                },
+                { enableHighAccuracy: true, timeout: 12000 }
+            );
+        }
+    }
+
+    /* ==========================================================================
+       5. SUBSISTEMAS TÉCNICOS (HARDWARE, SENSORES, ENERGIA)
+       ========================================================================== */
+    function coletarDadosHardware() {
+        document.getElementById('hw-cores').innerText = `${navigator.hardwareConcurrency || "Acesso Restrito"} Cores Lógicos`;
+        document.getElementById('hw-ram').innerText = navigator.deviceMemory ? `Cerca de ${navigator.deviceMemory} GB` : "Não Compartilhada (iOS/Safari)";
+        
+        // Mapeamento WebGL 2.0 para descriptografar chip da GPU física
+        try {
+            const canvas = document.createElement('canvas');
+            const gl = canvas.getContext('webgl2');
+            if(gl) {
+                const debug = gl.getExtension('WEBGL_debug_renderer_info');
+                document.getElementById('hw-gpu').innerText = debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : "Acelerador Gráfico WebGL2";
+            } else {
+                document.getElementById('hw-gpu').innerText = "Processamento Gráfico Software Legacy";
+            }
+        } catch(e) {
+            document.getElementById('hw-gpu').innerText = "Barramento Gráfico Protegido";
+        }
+    }
+
+    function coletarDadosRede() {
+        const conexao = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+        if(conexao) {
+            document.getElementById('net-type').innerText = (conexao.effectiveType || "Desconhecido").toUpperCase();
+            document.getElementById('net-speed').innerText = conexao.downlink ? `${conexao.downlink} Mbps` : "Não Mensurável";
+        } else {
+            document.getElementById('net-type').innerText = "API de Rede Restrita";
+            document.getElementById('net-speed').innerText = "Sem Dados de Banda";
+        }
+
+        // Teste de Ping Simplificado (Mede o tempo de resposta de requisição interna)
+        const tInicio = performance.now();
+        fetch('https://www.google.com', { mode: 'no-cors' })
+            .then(() => {
+                const tFim = performance.now();
+                document.getElementById('net-ping').innerText = `${Math.round(tFim - tInicio)} ms`;
+            })
+            .catch(() => {
+                document.getElementById('net-ping').innerText = "Erro de Gateway";
+            });
+    }
+
+    function monitorarBateria() {
+        if('getBattery' in navigator) {
+            navigator.getBattery().then(bat => {
+                function atualizar() {
+                    document.getElementById('pwr-level').innerText = `${Math.round(bat.level * 100)}%`;
+                    document.getElementById('pwr-status').innerText = bat.charging ? "Conectado à Tomada (AC)" : "Consumindo Célula (DC)";
+                    document.getElementById('pwr-time').innerText = bat.dischargingTime === Infinity ? "Estabilizado" : `${Math.round(bat.dischargingTime / 60)} minutos`;
+                }
+                atualizar();
+                bat.addEventListener('levelchange', atualizar);
+                bat.addEventListener('chargingchange', atualizar);
+            });
+        } else {
+            document.getElementById('pwr-level').innerText = "Sandbox Ativado (iOS Bloqueia)";
+            document.getElementById('pwr-status').innerText = "Protegido por Kernel";
+            document.getElementById('pwr-time').innerText = "Sem Leitura";
+        }
+    }
+
+    function coletarDadosMidiaArmazenamento() {
+        // Verifica se a tela suporta eventos de toque
+        document.getElementById('sens-touch').innerText = ('ontouchstart' in window || navigator.maxTouchPoints > 0) ? "Sim (Interface Touch)" : "Não (Mouse/Teclado)";
+
+        // Cota de Armazenamento Temporário alocado pelo navegador
+        if (navigator.storage && navigator.storage.estimate) {
+            navigator.storage.estimate().then(estimativa => {
+                const gbDisponivel = (estimativa.quota / (1024 * 1024 * 1024)).toFixed(1);
+                document.getElementById('media-quota').innerText = `~ ${gbDisponivel} GB livres no navegador`;
+            });
+        } else {
+            document.getElementById('media-quota').innerText = "Indisponível";
+        }
+
+        // Conta quantidade de mídias de input sem acionar permissão de gravação
+        if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
+            navigator.mediaDevices.enumerateDevices().then(dispositivos => {
+                const audioIn = dispositivos.filter(d => d.kind === 'audioinput').length;
+                const videoIn = dispositivos.filter(d => d.kind === 'videoinput').length;
+                document.getElementById('media-devices').innerText = `${videoIn} Câmera(s) | ${audioIn} Microfone(s)`;
+            }).catch(() => {
+                document.getElementById('media-devices').innerText = "Bloqueado por segurança";
+            });
+        } else {
+            document.getElementById('media-devices').innerText = "API Não suportada";
+        }
+    }
+</script>
+
+</body>
+</html>
